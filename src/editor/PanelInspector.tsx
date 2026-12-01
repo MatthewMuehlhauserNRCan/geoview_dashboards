@@ -32,6 +32,7 @@ import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import MapIcon from '@mui/icons-material/Map';
 import DatasetIcon from '@mui/icons-material/Dataset';
 import type {
+  CardHeaderConfig,
   ChartPanelConfig,
   DataSourceConfig,
   GridPanel,
@@ -54,6 +55,13 @@ import { generateId } from './idUtils';
 interface MapPanelOption {
   id: string;
   label: string;
+}
+
+// Drops unset keys (and the whole object once nothing's left), so leaving every header option at
+// its default exports no `header` at all rather than an empty `{}`.
+function compactCardHeader(header: CardHeaderConfig): CardHeaderConfig | undefined {
+  const entries = Object.entries(header).filter(([, value]) => value !== undefined);
+  return entries.length ? (Object.fromEntries(entries) as CardHeaderConfig) : undefined;
 }
 
 // Titles are off by default (undefined = no header shown at all) - this checkbox is the only way
@@ -919,6 +927,94 @@ export function LeafPanelFields({ leafPanel, dataSources, channels, mapPanelOpti
               onChange((p) => (p.type === 'cards' ? { ...p, columns: e.target.value && columns > 0 ? columns : undefined } : p));
             }}
           />
+          <FormControl size="small" fullWidth>
+            <InputLabel>Header layout</InputLabel>
+            <Select
+              label="Header layout"
+              value={leafPanel.header?.layout ?? 'banner'}
+              onChange={(e) =>
+                onChange((p) =>
+                  p.type === 'cards'
+                    ? { ...p, header: compactCardHeader({ ...p.header, layout: e.target.value === 'inline' ? 'inline' : undefined }) }
+                    : p,
+                )
+              }
+            >
+              <MenuItem value="banner">Banner (centered image, or title if no image)</MenuItem>
+              <MenuItem value="inline">Inline (title + subtitle, image beside them)</MenuItem>
+            </Select>
+          </FormControl>
+          {leafPanel.header?.layout === 'inline' && (
+            <FormControl size="small" fullWidth>
+              <InputLabel>Image position</InputLabel>
+              <Select
+                label="Image position"
+                value={leafPanel.header?.iconPosition ?? 'right'}
+                onChange={(e) =>
+                  onChange((p) =>
+                    p.type === 'cards'
+                      ? { ...p, header: compactCardHeader({ ...p.header, iconPosition: e.target.value === 'left' ? 'left' : undefined }) }
+                      : p,
+                  )
+                }
+              >
+                <MenuItem value="right">Right of the title</MenuItem>
+                <MenuItem value="left">Left of the title</MenuItem>
+              </Select>
+            </FormControl>
+          )}
+          <TextField
+            label="Header height (px)"
+            type="number"
+            placeholder="Auto"
+            helperText="Fixed height for each card's colored header band - the image scales down to fit. Leave blank to size it to its content."
+            value={leafPanel.header?.height ?? ''}
+            fullWidth
+            size="small"
+            slotProps={{ htmlInput: { min: 1, step: 1 } }}
+            onChange={(e) => {
+              const height = Number(e.target.value);
+              onChange((p) =>
+                p.type === 'cards'
+                  ? { ...p, header: compactCardHeader({ ...p.header, height: e.target.value && height > 0 ? height : undefined }) }
+                  : p,
+              );
+            }}
+          />
+          <FormControlLabel
+            label="Stretch cards to fill the panel height"
+            control={
+              <Checkbox
+                checked={leafPanel.cardHeight === 'fill'}
+                onChange={(e) => onChange((p) => (p.type === 'cards' ? { ...p, cardHeight: e.target.checked ? 'fill' : undefined } : p))}
+              />
+            }
+          />
+          {leafPanel.cardHeight !== 'fill' && (
+            <TextField
+              label="Card height (px)"
+              type="number"
+              placeholder="500"
+              helperText="Fixed height for every card - longer content scrolls (or is revealed by flipping) rather than growing the card."
+              value={leafPanel.cardHeight ?? ''}
+              fullWidth
+              size="small"
+              slotProps={{ htmlInput: { min: 1, step: 1 } }}
+              onChange={(e) => {
+                const height = Number(e.target.value);
+                onChange((p) => (p.type === 'cards' ? { ...p, cardHeight: e.target.value && height > 0 ? height : undefined } : p));
+              }}
+            />
+          )}
+          <FormControlLabel
+            label="Flip to reveal detail on hover/tap"
+            control={
+              <Checkbox
+                checked={leafPanel.flip !== false}
+                onChange={(e) => onChange((p) => (p.type === 'cards' ? { ...p, flip: e.target.checked ? undefined : false } : p))}
+              />
+            }
+          />
           <Divider />
           <Typography variant="subtitle2">Manual cards</Typography>
           <Typography variant="body2" color="text.secondary">
@@ -940,6 +1036,26 @@ export function LeafPanelFields({ leafPanel, dataSources, channels, mapPanelOpti
                       onChange((p) =>
                         p.type === 'cards'
                           ? { ...p, cards: (p.cards ?? []).map((c, i) => (i === index ? { ...c, title: e.target.value } : c)) }
+                          : p,
+                      )
+                    }
+                  />
+                  <TextField
+                    label="Subtitle (markdown)"
+                    placeholder="e.g. Active"
+                    helperText="Optional - shown under the title in the header band."
+                    value={card.subtitle ?? ''}
+                    fullWidth
+                    size="small"
+                    onChange={(e) =>
+                      onChange((p) =>
+                        p.type === 'cards'
+                          ? {
+                              ...p,
+                              cards: (p.cards ?? []).map((c, i) =>
+                                i === index ? { ...c, subtitle: e.target.value || undefined } : c,
+                              ),
+                            }
                           : p,
                       )
                     }
@@ -1092,6 +1208,16 @@ export function LeafPanelFields({ leafPanel, dataSources, channels, mapPanelOpti
             />
           </Box>
           <TextField
+            label="Subtitle template"
+            placeholder="{{Status}}"
+            helperText="Optional - markdown with {{FieldName}} placeholders, shown under the title in the header band (e.g. a status). Ignored while Manual cards above are set."
+            value={leafPanel.subtitleTemplate ?? ''}
+            fullWidth
+            size="small"
+            disabled={Boolean(leafPanel.cards?.length)}
+            onChange={(e) => onChange((p) => (p.type === 'cards' ? { ...p, subtitleTemplate: e.target.value || undefined } : p))}
+          />
+          <TextField
             label="Summary template"
             placeholder={'**Activation Level**\n{{ActivationLevel}}'}
             helperText="Optional - markdown with {{FieldName}} placeholders, shown under the header on BOTH the front and the back (it never swaps away). Wrap part of it in {{#Field}}...{{/Field}} to hide that whole section when Field is empty. Ignored while Manual cards above are set."
@@ -1106,7 +1232,7 @@ export function LeafPanelFields({ leafPanel, dataSources, channels, mapPanelOpti
           <TextField
             label="Detail template"
             placeholder={'{{#Activities}}**Current or Projected Activities**\n{{Activities}}{{/Activities}}'}
-            helperText="Optional - markdown shown on the back of the card (below the title, which reappears as plain text there), revealed by hovering (desktop) or tapping the card's expand icon. Wrap part of it in {{#Field}}...{{/Field}} to hide that whole section when Field is empty. A card with no Header image AND nothing here has no back to flip to (shown statically). Ignored while Manual cards above are set."
+            helperText="Optional - markdown shown on the back of the card (below the title, which reappears as plain text there), revealed by hovering (desktop) or tapping the card's expand icon. Wrap part of it in {{#Field}}...{{/Field}} to hide that whole section when Field is empty. A card with nothing here has no back to flip to (shown statically) unless it uses the Banner header layout with an image. With flipping turned off, this is shown on the front under the summary instead. Ignored while Manual cards above are set."
             value={leafPanel.detailTemplate ?? ''}
             multiline
             minRows={3}

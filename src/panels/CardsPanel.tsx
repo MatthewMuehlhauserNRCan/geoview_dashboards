@@ -26,6 +26,7 @@ interface CardsPanelProps {
 interface ResolvedCard {
   key: string;
   title: string;
+  subtitle?: string;
   summary?: string;
   detail?: string;
   icon?: string;
@@ -37,6 +38,7 @@ function resolveManualCard(panel: CardsPanelConfig, index: number): ResolvedCard
   return {
     key: `${entry.title}-${index}`,
     title: entry.title,
+    subtitle: entry.subtitle,
     summary: entry.summary,
     detail: entry.detail,
     icon: entry.icon ?? panel.defaultIcon,
@@ -50,6 +52,7 @@ function resolveRowCard(panel: CardsPanelConfig, row: DataSourceRecord, index: n
   return {
     key: `${title}-${index}`,
     title,
+    subtitle: panel.subtitleTemplate ? fillTextTemplate(panel.subtitleTemplate, row, values) : undefined,
     summary: panel.summaryTemplate ? fillTextTemplate(panel.summaryTemplate, row, values) : undefined,
     detail: panel.detailTemplate ? fillTextTemplate(panel.detailTemplate, row, values) : undefined,
     icon: (panel.iconField ? (row[panel.iconField] as string | undefined) : undefined) ?? style?.icon ?? panel.defaultIcon,
@@ -90,11 +93,24 @@ export function CardsPanel({ panel, dataSources }: CardsPanelProps) {
     return <PanelContainer title={panel.title}>{panel.emptyText}</PanelContainer>;
   }
 
+  const fill = panel.cardHeight === 'fill';
+
   return (
     <PanelContainer title={panel.title} disablePadding>
-      <Box sx={{ display: 'grid', gridTemplateColumns: gridTemplateColumns(panel.columns), gap: 2, p: 2, alignContent: 'start' }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: gridTemplateColumns(panel.columns),
+          gap: 2,
+          p: 2,
+          alignContent: 'start',
+          // 'fill': the grid grows to the panel body's height and splits it evenly between rows,
+          // but never below a readable minimum - past that, the panel body scrolls instead.
+          ...(fill && { flex: '1 0 auto', gridAutoRows: `minmax(${FILL_MIN_CARD_HEIGHT}px, 1fr)`, alignContent: 'stretch' }),
+        }}
+      >
         {cards.map((card) => (
-          <CardItem key={card.key} card={card} />
+          <CardItem key={card.key} card={card} panel={panel} />
         ))}
       </Box>
     </PanelContainer>
@@ -115,23 +131,63 @@ function gridTemplateColumns(columns: number | undefined): string {
 }
 
 const ICON_MAX_HEIGHT = 200;
-// Every card's fixed total height - content past this scrolls inside the summary area instead of
-// growing the card (see CardItem).
-const CARD_HEIGHT = ICON_MAX_HEIGHT * 2.5;
+// The inline layout's icon sits beside the title text rather than being the header itself, so it's
+// kept much smaller by default.
+const INLINE_ICON_MAX_HEIGHT = 72;
+// Every card's fixed total height unless `cardHeight` overrides it - content past this scrolls (or
+// clips, see CardItem) inside the body area instead of growing the card.
+const DEFAULT_CARD_HEIGHT = ICON_MAX_HEIGHT * 2.5;
+// `cardHeight: 'fill'`: rows never shrink below this - the panel body scrolls instead.
+const FILL_MIN_CARD_HEIGHT = 240;
+// Shared by the outer card and the header band below, so the band's own corners visibly match
+// even though it's a separate element from the card's own rounded border.
+const CARD_RADIUS = 12;
 
-function CardItem({ card }: { card: ResolvedCard }) {
+function CardItem({ card, panel }: { card: ResolvedCard; panel: CardsPanelConfig }) {
   const theme = useTheme();
   const level = useHeadingLevel();
-  // Markdown in the summary/detail sits one level below the card's own title.
+  // Markdown in the subtitle/summary/detail sits one level below the card's own title.
   const markdownHeadings = useMarkdownHeadings(level + 1);
   const [expanded, setExpanded] = useState(false);
   const color = card.color ?? theme.palette.primary.main;
-  // Nothing to reveal (no supplied header image to swap away, no extra detail text) - just show
-  // the static front, no hover/tap affordance at all.
-  const canFlip = Boolean(card.icon) || Boolean(card.detail);
-  // Shared by the outer card and the header band below, so the band's own top corners visibly
-  // match even though it's a separate element from the card's own rounded border.
-  const cardRadius = 12;
+  const inline = panel.header?.layout === 'inline';
+  const iconOnLeft = panel.header?.iconPosition === 'left';
+  const headerHeight = panel.header?.height;
+  // The back exists to reveal the detail and, in the banner layout, the title the icon replaced -
+  // an inline header already shows the title as text, so its icon alone is no reason to flip.
+  // Nothing to reveal (or flipping turned off) - just show the static front, no hover/tap
+  // affordance at all.
+  const canFlip = panel.flip !== false && (Boolean(card.detail) || (!inline && Boolean(card.icon)));
+  const cardHeight = panel.cardHeight === 'fill' ? undefined : (panel.cardHeight ?? DEFAULT_CARD_HEIGHT);
+  // Without a back, the detail has nowhere else to go - it joins the summary on the front.
+  const showFrontBody = Boolean(card.summary) || (!canFlip && Boolean(card.detail));
+
+  const markdown = (text: string) => (
+    <ReactMarkdown components={markdownHeadings} remarkPlugins={[remarkGfm, remarkBreaks]}>{text}</ReactMarkdown>
+  );
+  const subtitle = card.subtitle ? (
+    <Box className="markdown-content" sx={{ fontSize: '0.875rem' }}>
+      {markdown(card.subtitle)}
+    </Box>
+  ) : null;
+  const icon = card.icon ? (
+    <Box
+      component="img"
+      src={card.icon}
+      // Banner: the image stands in for the title, so it carries it (moot while flipping - the
+      // front is `inert` then). Inline: the title is right beside it as text, so it's decorative.
+      alt={inline ? '' : card.title}
+      sx={{
+        display: 'block',
+        minHeight: 0,
+        objectFit: 'contain',
+        // A fixed header height makes the band's own content box the limit, so the icon scales
+        // down to fit it rather than overflowing.
+        maxHeight: headerHeight ? '100%' : inline ? INLINE_ICON_MAX_HEIGHT : ICON_MAX_HEIGHT,
+        ...(inline ? { flex: '0 0 auto', maxWidth: '35%' } : { flex: '0 1 auto', maxWidth: '55%' }),
+      }}
+    />
+  ) : null;
 
   return (
     <Box
@@ -139,18 +195,18 @@ function CardItem({ card }: { card: ResolvedCard }) {
         position: 'relative',
         border: '1px solid',
         borderColor: 'divider',
-        borderRadius: `${cardRadius}px`,
+        borderRadius: `${CARD_RADIUS}px`,
         bgcolor: 'background.paper',
         // A single fixed height for EVERY card (not just a per-card minimum) - otherwise a CSS
         // Grid row stretches every card in it to match whichever one has the most content, so
         // different rows end up different heights depending on what happened to land in them.
-        // Content past this fixed size scrolls inside the summary area below, rather than
-        // growing the card.
-        height: CARD_HEIGHT,
+        // In 'fill' mode the grid's own evenly-sized rows set the height instead.
+        height: cardHeight,
+        minHeight: 0,
         display: 'flex',
         flexDirection: 'column',
         // The front (below) is laid out as a flex column so the header band keeps its own
-        // natural size while the summary area fills/scrolls whatever's left; the back is
+        // natural size while the body area fills/scrolls whatever's left; the back is
         // absolutely positioned over the whole thing and never participates in that sizing -
         // `overflow: hidden` here clips its slide-in so hovering/expanding never grows this card.
         overflow: 'hidden',
@@ -187,58 +243,81 @@ function CardItem({ card }: { card: ResolvedCard }) {
         </IconButton>
       )}
 
-      {/* Front: a colored band (always shown, even alongside an image) - the author-supplied
-          header image IS the card's title/branding, assumed to have a transparent background, so
-          it sits smaller/centered within the band rather than stretched edge-to-edge (that's also
-          what makes the band's own color visible well beyond the image's own narrower width). A
-          card with no image shows the title as text in the band instead. When the card can flip,
-          the back repeats everything on the front, so the front is made `inert` (out of the tab
-          order and the accessibility tree) to avoid reading/tabbing through it all twice - the back
-          is what keyboard and screen reader users get. */}
+      {/* Front: a colored header band (always shown, even alongside an image).
+          - banner: the author-supplied image IS the card's title/branding, assumed to have a
+            transparent background, so it sits smaller/centered within the band rather than
+            stretched edge-to-edge (that's also what makes the band's own color visible around
+            it). A card with no image shows the title as text instead.
+          - inline: title + subtitle as left-aligned text, with the image beside them.
+          When the card can flip, the back repeats everything on the front, so the front is made
+          `inert` (out of the tab order and the accessibility tree) to avoid reading/tabbing
+          through it all twice - the back is what keyboard and screen reader users get. */}
       <Box
         inert={canFlip || undefined}
         sx={{
           flex: '0 0 auto',
-          p: 3,
-          textAlign: 'center',
+          height: headerHeight,
+          boxSizing: 'border-box',
+          overflow: 'hidden',
+          display: 'flex',
+          // `safe`: content taller than a fixed `headerHeight` clips at the bottom only, rather
+          // than centering and losing the top of the title too.
+          alignItems: 'safe center',
+          ...(inline
+            ? { flexDirection: iconOnLeft ? 'row-reverse' : 'row', gap: 2, p: 2, textAlign: 'left' }
+            : { flexDirection: 'column', justifyContent: 'safe center', gap: 1, p: headerHeight ? 2 : 3, textAlign: 'center' }),
           bgcolor: color,
           color: contrastTextFor(theme, color, theme.palette.primary.contrastText),
-          borderTopLeftRadius: `${cardRadius}px`,
-          borderTopRightRadius: `${cardRadius}px`,
-          borderBottomLeftRadius: `${cardRadius}px`,
-          borderBottomRightRadius: `${cardRadius}px`,
+          borderRadius: `${CARD_RADIUS}px`,
         }}
       >
-        {card.icon ? (
-          <Box
-            component="img"
-            src={card.icon}
-            alt=""
-            sx={{ maxWidth: '55%', maxHeight: ICON_MAX_HEIGHT, display: 'block', mx: 'auto' }}
-          />
+        {inline ? (
+          <>
+            <Box sx={{ flex: '1 1 auto', minWidth: 0 }}>
+              <Box component={headingTag(level)} sx={{ m: 0, fontSize: '1.25rem', fontWeight: 600, lineHeight: 1.25 }}>
+                {card.title}
+              </Box>
+              {subtitle}
+            </Box>
+            {icon}
+          </>
         ) : (
-          <Box component={headingTag(level)} sx={{ m: 0, fontSize: 'inherit', fontWeight: 'bold' }}>
-            {card.title}
-          </Box>
+          <>
+            {icon ?? (
+              <Box component={headingTag(level)} sx={{ m: 0, fontSize: 'inherit', fontWeight: 'bold' }}>
+                {card.title}
+              </Box>
+            )}
+            {subtitle}
+          </>
         )}
       </Box>
-      {card.summary && (
-        // No scrollbar here - overflowing text just clips, since hovering/tapping the card to
-        // read more would immediately flip to the back anyway (which shows the full summary,
-        // unclipped), making a scrollbar on the front redundant.
+      {showFrontBody && (
+        // While flipping, overflowing text just clips - hovering/tapping the card to read more
+        // flips to the back anyway (which shows the full summary, unclipped), making a scrollbar
+        // on the front redundant. Without a back, this is the only place the content lives, so
+        // it scrolls instead.
         <Box
-          className="markdown-content"
           inert={canFlip || undefined}
-          sx={{ flex: '1 1 auto', minHeight: 0, overflow: 'hidden', p: 2.5 }}
+          sx={{
+            flex: '1 1 auto',
+            minHeight: 0,
+            overflowY: canFlip ? 'hidden' : 'auto',
+            p: 2.5,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 2,
+          }}
         >
-          <ReactMarkdown components={markdownHeadings} remarkPlugins={[remarkGfm, remarkBreaks]}>{card.summary}</ReactMarkdown>
+          {card.summary && <Box className="markdown-content">{markdown(card.summary)}</Box>}
+          {!canFlip && card.detail && <Box className="markdown-content">{markdown(card.detail)}</Box>}
         </Box>
       )}
 
-      {/* Back: slides up to cover the front - the title re-appears here as plain text (the image
-          itself isn't shown anymore), followed by the summary again and the detail content. Its
-          own `overflow-y: auto` scrolls internally, rather than growing the card, if it's taller
-          than the card's own fixed `CARD_HEIGHT`. */}
+      {/* Back: slides up to cover the front - the title (and subtitle) re-appear here as plain
+          text (the image itself isn't shown anymore), followed by the summary again and the
+          detail content. Its own `overflow-y: auto` scrolls internally, rather than growing the
+          card, if it's taller than the card itself. */}
       {canFlip && (
         <Box
           className="card-back"
@@ -255,19 +334,14 @@ function CardItem({ card }: { card: ResolvedCard }) {
           {/* One shared padding block, with a small gap BETWEEN sections instead of each section
               having its own full padding (which doubled up into an overly large gap between them). */}
           <Box sx={{ p: 2.5, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <Box component={headingTag(level)} sx={{ m: 0, fontSize: 'inherit', textAlign: 'center', fontWeight: 'bold' }}>
-              {card.title}
+            <Box sx={{ textAlign: 'center' }}>
+              <Box component={headingTag(level)} sx={{ m: 0, fontSize: 'inherit', fontWeight: 'bold' }}>
+                {card.title}
+              </Box>
+              {subtitle}
             </Box>
-            {card.summary && (
-              <Box className="markdown-content">
-                <ReactMarkdown components={markdownHeadings} remarkPlugins={[remarkGfm, remarkBreaks]}>{card.summary}</ReactMarkdown>
-              </Box>
-            )}
-            {card.detail && (
-              <Box className="markdown-content">
-                <ReactMarkdown components={markdownHeadings} remarkPlugins={[remarkGfm, remarkBreaks]}>{card.detail}</ReactMarkdown>
-              </Box>
-            )}
+            {card.summary && <Box className="markdown-content">{markdown(card.summary)}</Box>}
+            {card.detail && <Box className="markdown-content">{markdown(card.detail)}</Box>}
           </Box>
         </Box>
       )}

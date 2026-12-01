@@ -162,10 +162,17 @@ const cardStyleSchema = z.object({
 
 const cardEntrySchema = z.object({
   title: z.string(),
+  subtitle: z.string().optional(),
   summary: z.string().optional(),
   detail: z.string().optional(),
   icon: z.string().optional(),
   color: z.string().optional(),
+});
+
+const cardHeaderSchema = z.object({
+  layout: z.enum(['banner', 'inline']).optional(),
+  iconPosition: z.enum(['left', 'right']).optional(),
+  height: z.number().positive().optional(),
 });
 
 const cardsPanelFields = z
@@ -174,10 +181,14 @@ const cardsPanelFields = z
     type: z.literal('cards'),
     cards: z.array(cardEntrySchema).optional(),
     columns: z.number().positive().optional(),
+    header: cardHeaderSchema.optional(),
+    flip: z.boolean().optional(),
+    cardHeight: z.union([z.number().positive(), z.literal('fill')]).optional(),
     titleField: z.string().optional(),
     requireFields: z.array(z.string()).optional(),
     excludeValues: z.record(z.string(), z.array(z.union([z.string(), z.number()]))).optional(),
     summaryTemplate: z.string().optional(),
+    subtitleTemplate: z.string().optional(),
     detailTemplate: z.string().optional(),
     iconField: z.string().optional(),
     colorField: z.string().optional(),

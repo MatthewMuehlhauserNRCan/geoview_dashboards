@@ -239,10 +239,23 @@ export interface CardStyleConfig {
 // markdown, no `{{FieldName}}` templating (there's no row to fill in from).
 export interface CardEntryConfig {
   title: string;
+  subtitle?: string;
   summary?: string;
   detail?: string;
   icon?: string;
   color?: string;
+}
+
+// How each card's colored header band is arranged.
+export interface CardHeaderConfig {
+  // 'banner' (default): the icon (assumed to already contain the card's own title/branding) sits
+  // centered in the band, or the title as text when there's no icon. 'inline': the title and
+  // subtitle are always shown as text in the band, with the icon beside them.
+  layout?: 'banner' | 'inline';
+  // 'inline' only: which side of the title the icon sits on. Defaults to 'right'.
+  iconPosition?: 'left' | 'right';
+  // fixed band height in px (the icon scales down to fit) - omit to size the band to its content.
+  height?: number;
 }
 
 // Either a fixed, manually-authored list (`cards`) or one card auto-generated per row of
@@ -258,6 +271,13 @@ export interface CardsPanelConfig extends BasePanelConfig {
   // Fixed number of cards per row on wide screens (still naturally wraps to fewer on narrower
   // screens, down to one at phone width) - omit for a fully responsive auto-fit grid instead.
   columns?: number;
+  header?: CardHeaderConfig;
+  // whether hovering/tapping a card slides up a back face (title, summary and detail). Defaults
+  // to true. When false, the front shows the summary AND detail together, scrolling if needed.
+  flip?: boolean;
+  // every card's fixed height in px (defaults to 500), or 'fill' to stretch the rows to fill the
+  // panel's height (still scrolling once the rows would get too short).
+  cardHeight?: number | 'fill';
   // field whose value becomes each card's title, and the key used to look up `cardStyles` -
   // required (along with `dataSource`) when `cards` above is unset/empty.
   titleField?: string;
@@ -273,6 +293,9 @@ export interface CardsPanelConfig extends BasePanelConfig {
   // the title, filled in from that row - e.g. a short status line. Ignored when `cards` is set
   // (use each entry's own `summary` instead).
   summaryTemplate?: string;
+  // markdown (same {{FieldName}} syntax) shown under the title in the header band - e.g. a
+  // status like "Active". Ignored when `cards` is set (use each entry's own `subtitle` instead).
+  subtitleTemplate?: string;
   // markdown (same {{FieldName}} syntax) revealed on hover/tap - e.g. longer detail text, links.
   // A card with no detail content has nothing to expand (no expand icon shown for it). Ignored
   // when `cards` is set (use each entry's own `detail` instead).

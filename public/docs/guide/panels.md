@@ -501,31 +501,52 @@ stacked column at phone width); omit it for a fully responsive auto-fit grid ins
 Each card has a **front** and a **back**, swapped by hovering the card (desktop) or using its
 own expand button. On touch devices the button is always shown; with a mouse it only appears on
 hover, but keyboard users can still Tab to it:
-- **Front**: a colored band (`color`, always shown) containing `icon` - sized smaller than the
-  band itself and centered, not stretched edge-to-edge - which is expected to already contain the
-  card's own branding/title baked into the graphic (e.g. a logo + organization name) on a
-  transparent background, so the band's own color shows around it. A card with no `icon` shows
-  the title as text in the band instead. Directly below: `summary`, which stays visible on BOTH
-  the front and the back (it never swaps away). The front's own content is what fixes this card's
-  height.
-- **Back**: the title re-appears here as plain text (since the image itself isn't shown anymore),
-  followed by `summary` again and then `detail`. It slides up to cover the front rather than
-  growing the card to fit - if its content is taller than the front, it scrolls internally instead
-  of changing this card's (or its whole grid row's) size. A card with neither `icon` nor `detail`
-  has nothing to flip to, so it's shown statically with no hover/tap affordance at all.
+- **Front**: a colored header band (`color`, always shown), arranged by `header.layout`:
+  - `banner` (default): `icon` sits centered in the band - sized smaller than the band itself,
+    not stretched edge-to-edge - and is expected to already contain the card's own branding/title
+    baked into the graphic (e.g. a logo + organization name) on a transparent background, so the
+    band's own color shows around it. A card with no `icon` shows the title as text in the band
+    instead. The subtitle (if any) sits underneath.
+  - `inline`: the title and subtitle are always shown as left-aligned text, with `icon` beside
+    them (`header.iconPosition`, right by default) - e.g. an organization name, an "Active" status
+    and a logo.
+
+  Directly below the band: `summary`, which stays visible on BOTH the front and the back (it
+  never swaps away).
+- **Back**: the title (and subtitle) re-appear here as plain text, followed by `summary` again and
+  then `detail`. It slides up to cover the front rather than growing the card to fit - if its
+  content is taller than the card, it scrolls internally instead of changing this card's (or its
+  whole grid row's) size. A card with nothing to reveal - no `detail`, and no banner `icon` hiding
+  the title - is shown statically with no hover/tap affordance at all.
+
+Set `flip: false` to turn the back off entirely: the front then shows `summary` and `detail`
+together under the header, scrolling if they don't fit.
+
+**Sizing**: every card is the same fixed height (`cardHeight`, 500px by default) so rows line up
+regardless of content, or set `cardHeight: "fill"` to stretch the rows to fill the panel's own
+height (the panel scrolls once rows would get too short). `header.height` fixes the band's height
+(the icon scales down to fit); omit it to size the band to its content.
 
 ```ts
 interface CardsPanelConfig {
   type: 'cards';
   // a fixed list, authored directly - takes priority over dataSource-driven cards below when set
-  cards?: Array<{ title: string; summary?: string; detail?: string; icon?: string; color?: string }>;
+  cards?: Array<{ title: string; subtitle?: string; summary?: string; detail?: string; icon?: string; color?: string }>;
   columns?: number; // cards per row on wide screens; omit for a fully responsive auto-fit grid
+  header?: {
+    layout?: 'banner' | 'inline'; // default 'banner'
+    iconPosition?: 'left' | 'right'; // 'inline' only; default 'right'
+    height?: number; // fixed band height in px; omit to fit its content
+  };
+  flip?: boolean; // default true; false shows summary + detail together on a static front
+  cardHeight?: number | 'fill'; // px (default 500), or 'fill' to stretch to the panel's height
   // required (along with dataSource) when `cards` above is unset/empty:
   titleField?: string; // row field used as each card's title, and the key for cardStyles below
   requireFields?: string[]; // only rows where EVERY one of these fields has a real value become a card
   excludeValues?: Record<string, (string | number)[]>; // rows matching any listed value for a field are hidden entirely
+  subtitleTemplate?: string; // markdown w/ {{FieldName}} placeholders, shown under the title in the band
   summaryTemplate?: string; // markdown w/ {{FieldName}} placeholders, shown under the header on BOTH faces
-  detailTemplate?: string; // markdown shown on the back, under the title; omit for no flip at all
+  detailTemplate?: string; // markdown shown on the back, under the title
   iconField?: string; // row field holding the card's full header image URL, if the data source provides one
   colorField?: string; // row field holding the fallback band's background color, if provided
   cardStyles?: Record<string, { icon?: string; color?: string }>; // per-card fallback, keyed by titleField's value
@@ -546,7 +567,7 @@ interface CardsPanelConfig {
   organization in one feature-service query) - **one shared data source, not one per card** - the
   panel renders one card per row. This is the key difference from a `text` panel's `template`,
   which is meant for ONE feature per panel; `cards` is meant for MANY features in one panel, from
-  one shared fetch. `summaryTemplate`/`detailTemplate` use the exact same `{{FieldName}}` markdown
+  one shared fetch. `subtitleTemplate`/`summaryTemplate`/`detailTemplate` use the exact same `{{FieldName}}` markdown
   templating as a [text panel's `template`](#text) - INCLUDING `{{#FieldName}}...{{/FieldName}}`
   conditional sections - filled in per-row.
 - **Excluding rows** (data-driven mode): `requireFields` drops a row entirely if it's missing a
@@ -578,6 +599,25 @@ interface CardsPanelConfig {
     "Canadian Food Inspection Agency": { "icon": "https://example.com/cfia.svg", "color": "#2e7d32" }
   },
   "emptyText": "No federal activities to report."
+}
+```
+
+An inline-header variant - organization name, status and logo in the band, with the activities
+always visible underneath (no flip) and the cards stretched to fill the panel:
+
+```json
+{
+  "id": "ngo-activities",
+  "type": "cards",
+  "dataSource": "ngo-activities-all",
+  "titleField": "OrgName",
+  "header": { "layout": "inline", "iconPosition": "right", "height": 90 },
+  "flip": false,
+  "cardHeight": "fill",
+  "subtitleTemplate": "{{Status}}",
+  "summaryTemplate": "**Current or Projected Activities**\n{{Activities}}",
+  "iconField": "LogoUrl",
+  "defaultColor": "#256029"
 }
 ```
 
