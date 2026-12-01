@@ -4,7 +4,7 @@ import { useDataSource } from '../dataSources/useDataSource';
 import { useListenChannels } from '../linking/useChannel';
 import { rowMatchesFieldFilter } from '../linking/rowFilter';
 import type { TemplateValues } from '../panels/textTemplate';
-import { TemplateValuesContext } from './context';
+import { TemplateClockContext, TemplateValuesContext } from './context';
 import { resolveTemplateValue } from './resolveTemplateValue';
 
 interface TemplateValuesProviderProps {
@@ -30,6 +30,8 @@ export function TemplateValuesProvider({ values, dataSources, children }: Templa
     });
   }, []);
 
+  const now = useMinuteClock();
+
   return (
     <TemplateValuesContext.Provider value={resolved}>
       {values?.map((value, index) => (
@@ -42,9 +44,20 @@ export function TemplateValuesProvider({ values, dataSources, children }: Templa
           onRemove={handleRemove}
         />
       ))}
-      {children}
+      <TemplateClockContext.Provider value={now}>{children}</TemplateClockContext.Provider>
     </TemplateValuesContext.Provider>
   );
+}
+
+// Ticks on each wall-clock minute boundary - the finest unit a `{{date:...}}` token can round to,
+// except seconds (`ss`), which are deliberately not kept live.
+function useMinuteClock(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setTimeout(() => setNow(new Date()), 60_000 - (now.getTime() % 60_000) + 50);
+    return () => window.clearTimeout(timer);
+  }, [now]);
+  return now;
 }
 
 interface TemplateValueResolverProps {

@@ -9,8 +9,11 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import type { ImagePanelConfig } from '../config/types';
+import { useFillTemplateValues, useTemplateNow } from '../templateValues/context';
 import { PanelContainer } from './PanelContainer';
 import { toImageItems } from './imageItems';
+import { templateAttempts } from './textTemplate';
+import { useImageLookback } from './useImageLookback';
 
 interface ImagePanelProps {
   panel: ImagePanelConfig;
@@ -28,8 +31,53 @@ function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
+// Stands in for an image whose `{{date~span:...}}` lookback is still probing or found nothing.
+// `color: inherit` so it's readable both in the panel and on the lightbox's dark backdrop.
+function LookbackStatus({ status }: { status: 'searching' | 'missing' }) {
+  return (
+    <Box sx={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 1 }}>
+      <Typography variant="body2" sx={{ color: 'inherit', opacity: 0.75, textAlign: 'center' }}>
+        {status === 'searching' ? 'Looking for the latest image…' : 'No recent image found'}
+      </Typography>
+    </Box>
+  );
+}
+
 export function ImagePanel({ panel }: ImagePanelProps) {
-  const images = useMemo(() => toImageItems(panel).filter((item) => item.src), [panel]);
+  // `{{$id}}` / `{{date:FORMAT}}` placeholders are filled before the empty-src filter, so an image
+  // whose URL comes entirely from a still-loading value is hidden rather than shown broken. A
+  // `{{date~span:...}}` lookback in `src` expands into newest-first candidate URLs, probed by
+  // useImageLookback; the rest of the item's fields are filled with the same attempt, so e.g. a
+  // caption's date matches the image actually shown.
+  const fill = useFillTemplateValues();
+  const now = useTemplateNow();
+  const rawItems = useMemo(() => toImageItems(panel), [panel]);
+  const candidateLists = useMemo(
+    () =>
+      rawItems.map((item) =>
+        Array.from({ length: item.src.includes('{{') ? templateAttempts(item.src, now) : 1 }, (_, k) => fill(item.src, k)),
+      ),
+    [rawItems, fill, now],
+  );
+  const lookback = useImageLookback(candidateLists);
+  const images = useMemo(
+    () =>
+      rawItems
+        .map((item, i) => {
+          const found = lookback[i];
+          const k = found ?? 0;
+          return {
+            status: found === undefined ? ('searching' as const) : found === null ? ('missing' as const) : ('ready' as const),
+            src: candidateLists[i][k],
+            alt: item.alt && fill(item.alt, k),
+            caption: item.caption && fill(item.caption, k),
+            link: item.link && fill(item.link, k),
+            title: item.title && fill(item.title, k),
+          };
+        })
+        .filter((item) => item.src),
+    [rawItems, candidateLists, lookback, fill],
+  );
   const count = images.length;
   const isCarousel = count > 1;
   const lightboxEnabled = panel.lightbox ?? true;
@@ -111,14 +159,17 @@ export function ImagePanel({ panel }: ImagePanelProps) {
         <Box aria-live={autoplay && playing ? 'off' : 'polite'} sx={{ position: 'absolute', inset: 0 }}>
           {images.map((item, i) => {
             const active = i === index;
-            const img = (
-              <Box
-                component="img"
-                src={item.src}
-                alt={item.alt ?? ''}
-                sx={{ display: 'block', width: '100%', height: '100%', objectFit: fit }}
-              />
-            );
+            const img =
+              item.status === 'ready' ? (
+                <Box
+                  component="img"
+                  src={item.src}
+                  alt={item.alt ?? ''}
+                  sx={{ display: 'block', width: '100%', height: '100%', objectFit: fit }}
+                />
+              ) : (
+                <LookbackStatus status={item.status} />
+              );
             let content = img;
             if (item.link) {
               content = (
@@ -292,12 +343,16 @@ export function ImagePanel({ panel }: ImagePanelProps) {
               justifyContent: 'center',
             }}
           >
-            <Box
-              component="img"
-              src={current.src}
-              alt={current.alt ?? ''}
-              sx={{ display: 'block', maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
-            />
+            {current.status === 'ready' ? (
+              <Box
+                component="img"
+                src={current.src}
+                alt={current.alt ?? ''}
+                sx={{ display: 'block', maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+              />
+            ) : (
+              <LookbackStatus status={current.status} />
+            )}
           </Box>
 
           <Box sx={{ position: 'absolute', top: 8, left: 12, right: 8, display: 'flex', alignItems: 'center', gap: 1 }}>

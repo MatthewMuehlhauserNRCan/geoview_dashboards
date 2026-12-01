@@ -177,6 +177,61 @@ templates' own `{{FieldName}}` row placeholders, so the two never collide.
 
 In the editor, manage these under **Values** in the toolbar.
 
+## Dates in templates
+
+Anywhere `{{$id}}` works (titles, page headings, text panel `template`/`footer`, cards templates,
+and an image panel's `src`/`link`/`alt`/`caption`/`title`), `{{date:FORMAT}}` inserts the current
+date/time in **UTC**. It's handy for a URL that has the date in it, so the dashboard always shows
+the latest file:
+
+```ts
+src: 'https://example.com/charts/{{date-1d:YYYYMMDD}}.png',     // yesterday, e.g. 20261130
+src: 'https://example.com/model/{{date-6h/6h:YYYYMMDDHH}}.png', // newest 00/06/12/18 run at least 6 h old
+subtitle: 'Updated {{date:YYYY-MM-DD HH:mm}} UTC',
+```
+
+- **Format** tokens: `YYYY` (2026), `YY` (26), `MM` (01-12), `M` (1-12), `DD` (01-31), `D` (1-31),
+  `DDDD` (day of the year, 001-366), `HH` (00-23), `H` (0-23), `mm` (minutes), `ss` (seconds).
+  Anything else is kept as-is. To use a token's letters as plain text, put them in `[...]`.
+  For example, `YYYY[MM]` gives `2026MM`.
+- **Offsets** go between `date` and the `:`: a `+`/`-`, a number, and a unit. The units are
+  `y` (years), `M` (months), `w` (weeks), `d` (days), `h` (hours), and `m` (minutes). You can
+  chain offsets, e.g. `{{date-1d+6h:...}}`. A month offset stays in its month, so 31 March minus
+  `1M` is the end of February.
+- **Rounding** goes after any offsets: `/unit` rounds down to the start of that unit. For
+  example, `/d` gives midnight and `/w` gives Monday. A number before the unit rounds down to a
+  multiple of it: `/6h` gives 00, 06, 12, or 18 UTC, and `/15m` gives :00, :15, :30, or :45.
+- The `:FORMAT` part is required. A plain `{{date}}` still means a row field called `date`.
+- An open dashboard updates these values every minute. For example, an hourly image URL changes
+  to the next hour's image when the hour turns over.
+- There's no automatic fallback in text. If the file for the computed date doesn't exist yet, a
+  link to it is broken. Image panels can look back for the newest file that exists (see below).
+
+### Looking back for the latest image (`~span`)
+
+Some sources publish on an irregular schedule, for example a new image every 5 or 6 days. Add
+`~span` just before the `:` and an image panel tries the URL for each earlier date, newest first,
+and shows the first one that loads:
+
+```ts
+src: 'https://example.com/charts/{{date~7d:YYYYMMDD}}.png',        // today, then each day back to 7 days ago
+src: 'https://example.com/model/{{date/6h~2d:YYYYMMDDHH}}.png',    // each 6-hourly run back to 2 days ago
+```
+
+- The step between tries is the rounding step if there is one (`/6h~2d` steps 6 hours at a time).
+  Otherwise it's one of the span's unit (`~7d` steps one day at a time, `~12h` one hour).
+- `~span` goes after any offset and rounding, e.g. `{{date-1d/d~10d:YYYYMMDD}}`.
+- URLs are tried one at a time, so finding today's image costs one request. There's a limit of
+  100 tries per token.
+- While it's searching, the panel shows "Looking for the latest image…". If nothing in the window
+  loads, it shows "No recent image found".
+- Every 10 minutes it checks again for anything newer than the image it's showing. If nothing was
+  found, it checks the whole window again. A newly published image appears without a reload.
+- The image's `alt`, `caption`, `link`, and `title` use the same date as the image that was
+  found. For example, `caption: 'Issued {{date~7d:YYYY-MM-DD}}'` names the date of the image shown.
+- Only image panels search for a file. In other text, `~span` is ignored and the date as written
+  is used.
+
 ## Footer (automatic, not configured)
 
 A row of tabs, one per page, letting a viewer switch between them - shown automatically whenever

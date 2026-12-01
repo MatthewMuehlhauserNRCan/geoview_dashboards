@@ -11,7 +11,7 @@ import { PanelContainer } from './PanelContainer';
 import { useDataSource } from '../dataSources/useDataSource';
 import type { DataSourceRecord } from '../dataSources/types';
 import { fillTextTemplate, isEmptyValue, type TemplateValues } from './textTemplate';
-import { useTemplateValues } from '../templateValues/context';
+import { useTemplateNow, useTemplateValues } from '../templateValues/context';
 import { contrastTextFor } from '../common/a11y';
 import { headingTag, useHeadingLevel } from '../common/headingLevel';
 import { useMarkdownHeadings } from './markdownHeadings';
@@ -46,15 +46,15 @@ function resolveManualCard(panel: CardsPanelConfig, index: number): ResolvedCard
   };
 }
 
-function resolveRowCard(panel: CardsPanelConfig, row: DataSourceRecord, index: number, values: TemplateValues): ResolvedCard {
+function resolveRowCard(panel: CardsPanelConfig, row: DataSourceRecord, index: number, values: TemplateValues, now: Date): ResolvedCard {
   const title = String(row[panel.titleField!] ?? '');
   const style = panel.cardStyles?.[title];
   return {
     key: `${title}-${index}`,
     title,
-    subtitle: panel.subtitleTemplate ? fillTextTemplate(panel.subtitleTemplate, row, values) : undefined,
-    summary: panel.summaryTemplate ? fillTextTemplate(panel.summaryTemplate, row, values) : undefined,
-    detail: panel.detailTemplate ? fillTextTemplate(panel.detailTemplate, row, values) : undefined,
+    subtitle: panel.subtitleTemplate ? fillTextTemplate(panel.subtitleTemplate, row, values, now) : undefined,
+    summary: panel.summaryTemplate ? fillTextTemplate(panel.summaryTemplate, row, values, now) : undefined,
+    detail: panel.detailTemplate ? fillTextTemplate(panel.detailTemplate, row, values, now) : undefined,
     icon: (panel.iconField ? (row[panel.iconField] as string | undefined) : undefined) ?? style?.icon ?? panel.defaultIcon,
     color: (panel.colorField ? (row[panel.colorField] as string | undefined) : undefined) ?? style?.color ?? panel.defaultColor,
   };
@@ -80,6 +80,7 @@ export function CardsPanel({ panel, dataSources }: CardsPanelProps) {
   const isManual = Boolean(panel.cards?.length);
   const { data, isLoading } = useDataSource(isManual ? undefined : panel.dataSource, dataSources);
   const templateValues = useTemplateValues();
+  const now = useTemplateNow();
 
   if (!isManual && isLoading) {
     return <PanelContainer title={panel.title}>Loading…</PanelContainer>;
@@ -87,7 +88,7 @@ export function CardsPanel({ panel, dataSources }: CardsPanelProps) {
 
   const cards = isManual
     ? panel.cards!.map((_, index) => resolveManualCard(panel, index))
-    : (data ?? []).filter((row) => rowIsIncluded(panel, row)).map((row, index) => resolveRowCard(panel, row, index, templateValues));
+    : (data ?? []).filter((row) => rowIsIncluded(panel, row)).map((row, index) => resolveRowCard(panel, row, index, templateValues, now));
 
   if (cards.length === 0 && panel.emptyText) {
     return <PanelContainer title={panel.title}>{panel.emptyText}</PanelContainer>;

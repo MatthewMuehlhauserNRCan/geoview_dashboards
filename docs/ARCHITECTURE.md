@@ -628,3 +628,31 @@ fires by agency, stacked by status" - two categorical dimensions on one chart.
   legend `List` as a `div` with per-layer `role="group"` (it was a `ul` without `li`s), options
   menu `menuitemradio`/`aria-checked`, a name for the full-screen panel dialog, "opens in a new
   tab" hints on hamburger links, and a standalone-viewer `document.title`.
+
+## 16. Date tokens in templates (`{{date:FORMAT}}`)
+
+- **Why**: image sources (and other URLs) with the date in the path, e.g. hourly model output,
+  need to follow the current date instead of being hardcoded.
+- **Syntax**: Grafana-style `date[+-N unit...][/[N]unit]:FORMAT`. The units are
+  `y M w d h m`, and the format uses moment-style tokens. It is always UTC (no timezone option
+  yet). The `:FORMAT` part is required, so a bare `{{date}}` stays a row-field lookup (backward
+  compatible). `/Nh` with a multiple floors within the day, e.g. `/6h` gives 00/06/12/18 runs.
+  Logic lives in `src/templateValues/dateToken.ts` and is resolved in `textTemplate.ts`'s
+  `lookup`, so every existing template consumer gets it.
+- **Live clock**: `TemplateValuesProvider` publishes a `now` through `TemplateClockContext` and
+  ticks it on minute boundaries. Consumers read it with `useTemplateNow()` or
+  `useFillTemplateValues()`, so a long-open dashboard rolls over to new URLs on its own.
+  Outside a provider, `now` is just the render time.
+- **Image panel** now fills `src`/`link`/`alt`/`caption`/`title` (which also enables `{{$id}}`
+  there). This happens before the empty-`src` filter, so an image whose URL is still loading is
+  hidden instead of shown broken.
+- **Lookback (`~span`)**, added later: `{{date~7d:YYYYMMDD}}` expands into newest-first
+  candidate dates. The step is the rounding step if there is one, otherwise 1 of the span's unit.
+  It's capped at 100 tries per token. `fillTextTemplate`'s `attempt` argument selects a candidate,
+  and tokens clamp to their own last attempt. `templateAttempts()` counts them for a template.
+  Only `ImagePanel` uses it: `useImageLookback` probes candidates one at a time with `new Image()`.
+  Probing (not `<img onError>` stepping) avoids showing a broken image mid-search, and successful
+  probes are cached for the real `<img>`. It re-probes from scratch when the URLs change (e.g. the
+  date rolls over), and every 10 min re-probes only candidates newer than the current one. The
+  same attempt fills the item's alt/caption/link/title, so they match the image shown. Text
+  templates ignore `~span` (attempt 0), since there's nothing to probe.

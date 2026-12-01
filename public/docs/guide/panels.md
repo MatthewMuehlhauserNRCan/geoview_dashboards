@@ -475,6 +475,14 @@ interface ImagePanelConfig {
   button. Previous/next buttons still work. Autoplay also pauses while the pointer is over the
   carousel, while keyboard focus is inside it, and while the lightbox is open. It starts paused
   for users whose system is set to reduce motion.
+- **Dated URLs**: `src`, `link`, `alt`, `caption`, and `title` can include
+  [`{{date:FORMAT}}`](guide/title-and-footer.md#dates-in-templates) tokens and
+  `{{$id}}` dashboard values. For example, use
+  `"src": "https://example.com/{{date-1h/h:YYYYMMDDHH}}.png"` to always show the previous hour's
+  image (UTC). For a source with an irregular schedule, add a lookback window, e.g.
+  `{{date~7d:YYYYMMDD}}`. The panel then shows the newest image from the last 7 days that
+  exists, and checks again every 10 minutes for a newer one
+  ([details](guide/title-and-footer.md#looking-back-for-the-latest-image-span)).
 
 ```json
 {

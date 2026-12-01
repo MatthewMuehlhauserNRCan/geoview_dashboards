@@ -1365,6 +1365,7 @@ function ImageListFields({
             <TextField
               label="Image URL"
               placeholder="https://example.com/photo.jpg"
+              helperText="Can include {{date-1d:YYYYMMDD}}-style date tokens (UTC) and {{$valueId}} values. Add a lookback like {{date~7d:YYYYMMDD}} to show the newest image from the last 7 days that exists."
               value={item.src}
               fullWidth
               size="small"

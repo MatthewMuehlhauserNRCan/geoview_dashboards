@@ -6,7 +6,7 @@ import type { DataSourceConfig, TextPanelConfig } from '../config/types';
 import { PanelContainer } from './PanelContainer';
 import { useDataSource } from '../dataSources/useDataSource';
 import { fillTextTemplate, renderTextTemplate } from './textTemplate';
-import { useTemplateValues } from '../templateValues/context';
+import { useTemplateNow, useTemplateValues } from '../templateValues/context';
 import { useHeadingLevel } from '../common/headingLevel';
 import { useMarkdownHeadings } from './markdownHeadings';
 
@@ -42,13 +42,14 @@ export function TextPanel({ panel, dataSources }: TextPanelProps) {
     dataSources,
   );
   const templateValues = useTemplateValues();
+  const now = useTemplateNow();
   // Read OUTSIDE PanelContainer, so this is the panel title's own level - content sits one below it.
   const headingLevel = useHeadingLevel();
   const markdownHeadings = useMarkdownHeadings(panel.title ? headingLevel + 1 : headingLevel);
 
   const footer = panel.footer ? (
     <ReactMarkdown components={markdownHeadings} remarkPlugins={[remarkGfm, remarkBreaks]}>
-      {fillTextTemplate(panel.footer, templateRows?.[0], templateValues)}
+      {fillTextTemplate(panel.footer, templateRows?.[0], templateValues, now)}
     </ReactMarkdown>
   ) : undefined;
 
@@ -61,7 +62,7 @@ export function TextPanel({ panel, dataSources }: TextPanelProps) {
     const text =
       panel.dataSource && (templateRows?.length ?? 0) === 0 && panel.emptyContent !== undefined
         ? panel.emptyContent
-        : renderTextTemplate(panel.template, templateRows, panel.repeatTemplate ?? true, templateValues);
+        : renderTextTemplate(panel.template, templateRows, panel.repeatTemplate ?? true, templateValues, now);
     return (
       <PanelContainer title={panel.title} footer={footer}>
         <div className="markdown-content">
